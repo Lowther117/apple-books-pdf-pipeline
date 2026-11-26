@@ -69,10 +69,14 @@ from reportlab.lib.utils import ImageReader
 # Batch configuration  (identical to the original unless noted)
 # ----------------------------------------------------------------------------
 # Root that contains the per-source folders (Source / Book / [Chapter] / images).
-# Defaults to the "mangas" subfolder next to this script when one exists, else
-# the folder this script lives in. Override with the MANGA_ROOT env var.
+# "Home" is the folder your image folders sit in. When this script is kept in an
+# "app" folder (how the repo ships: the launchers at the top, the program in
+# app/), home is the folder above it, beside the launchers; otherwise it is the
+# folder this script lives in. The root defaults to a "mangas" subfolder of home
+# when one exists, else home itself. Override with the MANGA_ROOT env var.
 _SCRIPT_DIR = Path(__file__).resolve().parent
-_DEFAULT_ROOT = _SCRIPT_DIR / "mangas" if (_SCRIPT_DIR / "mangas").is_dir() else _SCRIPT_DIR
+_HOME_DIR = _SCRIPT_DIR.parent if _SCRIPT_DIR.name == "app" else _SCRIPT_DIR
+_DEFAULT_ROOT = _HOME_DIR / "mangas" if (_HOME_DIR / "mangas").is_dir() else _HOME_DIR
 MANGA_ROOT = Path(os.environ.get("MANGA_ROOT", str(_DEFAULT_ROOT)))
 
 # Leave empty to auto-detect every top-level folder under MANGA_ROOT (ignoring
@@ -83,16 +87,16 @@ SOURCE_NAMES: list[str] = []  # e.g. ["MangaDex", "MangaRead", "ManhuaPlus"]
 # Where the PDFs go. Default: "_Chunked_Apple_Books_PDFs" next to the sources.
 # Override with the MANGA_OUTPUT env var (the launchers pass through a folder
 # dropped on / given to them) or with --output / -o on the command line.
-# When the root is the auto-detected "mangas" subfolder the PDFs go next to the
-# script, not inside "mangas".
-_OUTPUT_PARENT = _SCRIPT_DIR if MANGA_ROOT == _SCRIPT_DIR / "mangas" else MANGA_ROOT
+# When the root is the auto-detected "mangas" subfolder the PDFs go in home,
+# beside "mangas", not inside it.
+_OUTPUT_PARENT = _HOME_DIR if MANGA_ROOT == _HOME_DIR / "mangas" else MANGA_ROOT
 OUTPUT_ROOT = Path(os.environ.get("MANGA_OUTPUT") or str(_OUTPUT_PARENT / "_Chunked_Apple_Books_PDFs")).expanduser()
 
 # Skip books whose output PDF already exists (resume / add-new without redoing).
 SKIP_EXISTING_OUTPUT = True
 
 # Folders never treated as a source or a book.
-IGNORED_TOP_LEVEL = {".venv", ".venv-mac", "thumbnails", "app"}  # "thumbnails": downloader covers
+IGNORED_TOP_LEVEL = {".venv", ".venv-mac", "thumbnails", "app"}  # "thumbnails": downloader covers; "app": this program
 
 IMAGE_EXTENSIONS = {
     ".jpg",

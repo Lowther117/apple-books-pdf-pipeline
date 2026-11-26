@@ -23,13 +23,13 @@ Windows, open a new window after installing so the updated PATH is picked up.
 ## 2. The folder structure
 
 This is the bit that matters. The script expects **exactly two levels** below the
-folder it lives in:
+folder the launchers live in:
 
 ```
-Apple Books/                         <- the script lives here
-├── make_all_chunked_apple_books_pdfs.py
+Apple Books/                         <- the launchers live here
 ├── Convert Manga.bat
 ├── Convert to PDF.command
+├── app/                             <- the converter itself; nothing of yours goes in here
 │
 ├── MangaDex/                        <- LEVEL 1: a source
 │   ├── Series A/                    <- LEVEL 2: a book -> one PDF
@@ -68,12 +68,13 @@ All of that becomes one `Series A.pdf`, with the chapters in order.
 
 **A `mangas` folder is also fine.** Downloaders such as Mihon/Tachiyomi put the
 sources inside a `mangas` folder next to a `thumbnails` folder. If the script finds
-a `mangas` folder beside it, it reads the sources from in there, ignores
-`thumbnails`, and still writes the PDFs next to the script:
+a `mangas` folder beside the launchers, it reads the sources from in there, ignores
+`thumbnails`, and still writes the PDFs next to the launchers:
 
 ```
 Apple Books/
-├── make_all_chunked_apple_books_pdfs.py
+├── Convert Manga.bat / Convert to PDF.command
+├── app/
 ├── mangas/
 │   ├── MangaDex (EN)/
 │   │   └── Series A/...
@@ -87,6 +88,7 @@ Apple Books/
 
 Folders are ignored at either level if they:
 
+- are the `app` folder (the converter itself), or
 - start with a dot (`.venv`, `.git`, anything hidden), or
 - start with an underscore (`_Chunked_Apple_Books_PDFs`, `_anything`)
 
@@ -258,7 +260,7 @@ export MANGA_WORKERS=4
 ```
 
 **Keeping the images somewhere else** — set `MANGA_ROOT` to that folder and the
-script reads from there instead of from its own folder:
+script reads from there instead of from the folder the launchers are in:
 
 ```
 # macOS

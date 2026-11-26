@@ -1,6 +1,6 @@
 # Apple Books PDF pipeline
 
-> **Where things are.** The files you double-click are here at the top. The program itself is in the `app` folder, and anything built lands in `app/dist`. Commands and file names mentioned below are run from, or found in, the `app` folder.
+> **Where things are.** The files you double-click are here at the top. The program itself is in the `app` folder. Commands and file names mentioned below are run from, or found in, the `app` folder unless they say otherwise.
 
 Turns folders of images into PDFs that behave properly in Apple Books.
 
@@ -33,7 +33,7 @@ split vertically into two or more.
 |---|---|---|
 | `Convert Manga.bat` | Windows | Double-click. Builds `.venv` on first run, then runs the converter. |
 | `Convert to PDF.command` | macOS | Double-click. Builds `.venv-mac` on first run, then runs the converter (kept awake with `caffeinate`). |
-| `make_all_chunked_apple_books_pdfs.py` | both | The converter itself. Run it directly with any Python 3.9+ that has Pillow and ReportLab. |
+| `app/make_all_chunked_apple_books_pdfs.py` | both | The converter itself. Run it directly with any Python 3.9+ that has Pillow and ReportLab. |
 
 ## Running it
 
@@ -43,7 +43,7 @@ Full setup, the exact folder structure it expects, and troubleshooting are in
 **Windows** — double-click `Convert Manga.bat`
 **macOS** — double-click `Convert to PDF.command`
 
-Each launcher builds its own virtual environment inside this folder on first run
+Each launcher builds its own virtual environment inside the `app` folder on first run
 and installs what it needs. Nothing is installed system-wide.
 
 Both need **qpdf** for the final merge:
@@ -63,18 +63,18 @@ install it (the chunk files are temporary and only make sense merged).
 
 ```
 Apple Books/
-  make_all_chunked_apple_books_pdfs.py   the converter
   Convert Manga.bat                      Windows launcher
   Convert to PDF.command                 macOS launcher
+  app/                                   the converter and its Python environment
   <Source>/<Book>/*.jpg|png|webp|tif     your image folders
   _Chunked_Apple_Books_PDFs/             output, one PDF per book
 ```
 
-Every top-level folder that is not hidden, not `.venv*`, not `thumbnails` and not
+Every top-level folder that is not hidden, not `app`, not `.venv*`, not `thumbnails` and not
 prefixed with `_` is treated as a source; each folder inside it is one book, one
-PDF. If there is a `mangas` folder next to the script (the layout the
+PDF. If there is a `mangas` folder next to the launchers (the layout the
 Mihon/Tachiyomi-style downloaders produce), the sources are read from inside it
-instead and the PDFs still land next to the script.
+instead and the PDFs still land next to the launchers.
 
 Images are read in natural sort order, so `9.jpg` comes before `10.jpg`, and
 `Ch 10` comes before `Ch 10.5`. A chapter folder whose name carries a chapter
@@ -114,7 +114,7 @@ again only does the new work.
 - Formats read: `.jpg` `.jpeg` `.png` `.webp` `.tif` `.tiff`.
 - Nothing is resized to A4 and nothing is cropped. Page size follows the image.
 - `MANGA_ROOT` can be set as an environment variable to point somewhere other
-  than the folder the script lives in.
+  than the folder the launchers live in.
 - Output goes to `_Chunked_Apple_Books_PDFs` by default. To save somewhere else
   (e.g. Downloads), drop a folder onto `Convert Manga.bat` / pass it to
   `Convert to PDF.command`, set `MANGA_OUTPUT`, or run the script with `-o FOLDER`.
