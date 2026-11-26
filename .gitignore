@@ -1,0 +1,17 @@
+# Allowlist: ignore everything, then re-admit only the code.
+# This folder also holds the source images and the generated PDFs, which are
+# large and are not mine to publish. Nothing can be committed by accident.
+*
+
+# the program lives in app/
+!app/
+!.gitignore
+!.gitattributes
+!LICENSE
+!*.md
+!*.py
+!*.bat
+!*.command
+
+# macOS Finder metadata
+.DS_Store
