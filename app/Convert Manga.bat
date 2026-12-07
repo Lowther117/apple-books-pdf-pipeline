@@ -31,7 +31,7 @@ REM ---- Install the deps (also finishes a first run that was interrupted) ----
 if errorlevel 1 (
     echo Installing Pillow and ReportLab...
     ".venv\Scripts\python.exe" -m pip install --upgrade pip
-    ".venv\Scripts\python.exe" -m pip install "pillow>=10,<14" "reportlab>=4,<5"
+    ".venv\Scripts\python.exe" -m pip install "pillow>=10,<14" "reportlab>=4,<6"
     if errorlevel 1 (
         echo.
         echo ERROR: Could not install Pillow and ReportLab. Check your internet connection and run again.

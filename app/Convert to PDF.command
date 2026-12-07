@@ -35,7 +35,7 @@ fi
 if ! "$PY" -c "import PIL, reportlab" >/dev/null 2>&1; then
   echo "Installing Pillow and ReportLab..."
   "$PY" -m pip install --upgrade pip
-  "$PY" -m pip install "pillow>=10,<14" "reportlab>=4,<5" || {
+  "$PY" -m pip install "pillow>=10,<14" "reportlab>=4,<6" || {
     echo
     echo "ERROR: could not install Pillow and ReportLab. Check your internet connection and run again."
     echo
