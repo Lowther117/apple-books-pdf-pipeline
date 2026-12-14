@@ -39,6 +39,9 @@ Later bug fixes that DO change output, but only for the books they affect:
     Set GUTTER_CUTS = False for the old fixed cuts;
   * files that are not valid images (garbled downloads) are listed by chapter
     at the end of the run so you know what to re-download.
+  * the same chapter downloaded from two scan groups is included once, not
+    twice: the group that supplied most of the book is kept (see
+    duplicate_chapter_folders; KEEP_DUPLICATE_CHAPTERS for the old way).
 Opaque pages in correctly named folders come out exactly as before.
 
 The sources may sit directly beside this script, or inside a "mangas" subfolder
@@ -94,6 +97,11 @@ OUTPUT_ROOT = Path(os.environ.get("MANGA_OUTPUT") or str(_OUTPUT_PARENT / "_Chun
 
 # Skip books whose output PDF already exists (resume / add-new without redoing).
 SKIP_EXISTING_OUTPUT = True
+
+# The same chapter from two scan groups: keep one copy (False, default) or
+# keep every copy back to back (True). Also: --keep-duplicates, which sets the
+# environment variable so the spawned worker processes see it too.
+KEEP_DUPLICATE_CHAPTERS = os.environ.get("KEEP_DUPLICATE_CHAPTERS", "0") == "1"  # or set True here
 
 # Folders never treated as a source or a book.
 IGNORED_TOP_LEVEL = {".venv", ".venv-mac", "thumbnails", "app"}  # "thumbnails": downloader covers; "app": this program
@@ -364,27 +372,73 @@ def reading_order_key(rel: Path):
     return key
 
 
-def warn_duplicate_chapters(book_folder: Path):
-    """The same chapter from two scan groups: both are kept, back to back."""
-    seen: dict[float, list[str]] = {}
+def _scan_group(folder_name: str) -> str:
+    """Scan group from a downloader folder name: Suwayomi/Mihon write
+    "<scanlator>_<chapter name>" ("Baka Neko Scans_Vol.3 Ch.332 - Title").
+    A name with no group prefix belongs to group ""."""
+    head, sep, _ = folder_name.partition("_")
+    return head.strip().lower() if sep and chapter_number(head) is None else ""
+
+
+def duplicate_chapter_folders(book_folder: Path) -> "set[str]":
+    """The same chapter number from more than one scan group (MangaDex often
+    has two translations of one chapter). Keeps ONE group's copy and returns
+    the names of the other chapter folders, which are left out of the PDF.
+
+    Which copy is kept: the group that supplied the most chapters of this book
+    (so the translation stays consistent), then the copy with more pages, then
+    natural name order. Several folders with the same number from the SAME
+    group (a chapter split into parts) are never treated as duplicates.
+    Set KEEP_DUPLICATE_CHAPTERS = True (or pass --keep-duplicates) for the old
+    behaviour of keeping every copy back to back."""
+    by_number: dict[float, list[Path]] = {}
+    group_count: dict[str, int] = {}
     for entry in book_folder.iterdir():
         if entry.is_dir() and not entry.name.startswith("."):
             ch = chapter_number(entry.name)
             if ch is not None:
-                seen.setdefault(ch, []).append(entry.name)
-    for ch, names in sorted(seen.items()):
-        if len(names) > 1:
-            print(f"  WARNING: {book_folder.name}: chapter {ch:g} appears {len(names)} times "
-                  f"(all kept, back to back): " + " | ".join(sorted(names)), flush=True)
+                by_number.setdefault(ch, []).append(entry)
+                g = _scan_group(entry.name)
+                group_count[g] = group_count.get(g, 0) + 1
+
+    def page_count(folder: Path) -> int:
+        return sum(1 for f in folder.rglob("*") if is_image(f))
+
+    dropped: set[str] = set()
+    for ch, folders in sorted(by_number.items()):
+        groups = sorted({_scan_group(f.name) for f in folders},
+                        key=lambda g: natural_key(Path(g or "_")))
+        if len(groups) < 2:
+            continue
+        if KEEP_DUPLICATE_CHAPTERS:
+            print(f"  NOTE: {book_folder.name}: chapter {ch:g} appears {len(folders)} times "
+                  f"(all kept, back to back): " + " | ".join(sorted(f.name for f in folders)), flush=True)
+            continue
+
+        def score(g: str):
+            pages = max(page_count(f) for f in folders if _scan_group(f.name) == g)
+            return (group_count.get(g, 0), pages)
+
+        # max() keeps the first of equal scores, and groups are in name order.
+        keep_group = max(groups, key=score)
+        kept = sorted(f.name for f in folders if _scan_group(f.name) == keep_group)
+        gone = sorted(f.name for f in folders if _scan_group(f.name) != keep_group)
+        dropped.update(gone)
+        print(f"  Duplicate chapter {ch:g} in {book_folder.name}: kept {' | '.join(kept)}; "
+              f"left out {' | '.join(gone)}", flush=True)
+    return dropped
 
 
-def collect_images(book_folder: Path):
+def collect_images(book_folder: Path, skip_folders: "set[str] | None" = None):
     # The output-folder filters look only at the path INSIDE the book, so a
     # root such as ".../My_PDFs" or a book named "Book_CBZ_fix" is not skipped.
+    # skip_folders: top-level chapter folders to leave out (duplicate chapters).
+    skip_folders = skip_folders or set()
     images = [
         p for p in book_folder.rglob("*")
         if is_image(p)
         and not _excluded(str(p.relative_to(book_folder)))
+        and p.relative_to(book_folder).parts[0] not in skip_folders
     ]
     return sorted(images, key=lambda p: reading_order_key(p.relative_to(book_folder)))
 
@@ -787,12 +841,11 @@ def process_book(source_name: str, book_folder: Path, output_file: Path, qpdf_ex
     if output_file.exists() and SKIP_EXISTING_OUTPUT:
         return ("skipped", label, 0, 0.0, stats)
 
-    images = collect_images(book_folder)
+    images = collect_images(book_folder, duplicate_chapter_folders(book_folder))
 
     if not images:
         return ("empty", label, 0, 0.0, stats)
 
-    warn_duplicate_chapters(book_folder)
     output_file.parent.mkdir(parents=True, exist_ok=True)
 
     if output_file.exists():
@@ -928,7 +981,17 @@ def parse_args():
         help="folder to write the PDFs into (default: _Chunked_Apple_Books_PDFs next to "
              "the sources, or $MANGA_OUTPUT if set)",
     )
-    return parser.parse_args()
+    parser.add_argument(
+        "--keep-duplicates", action="store_true",
+        help="when a chapter was downloaded from two scan groups, keep both copies "
+             "back to back instead of one",
+    )
+    args = parser.parse_args()
+    if args.keep_duplicates:
+        # Workers are spawned and re-import this module: pass it via the environment.
+        os.environ["KEEP_DUPLICATE_CHAPTERS"] = "1"
+        globals()["KEEP_DUPLICATE_CHAPTERS"] = True
+    return args
 
 
 def main():
