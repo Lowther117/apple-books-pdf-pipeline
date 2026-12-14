@@ -349,13 +349,31 @@ def _excluded(rel: str) -> bool:
 
 
 # Chapter number inside a folder name: "Chapter 12", "Ch.12.5", "Unknown_Chapter 3",
-# "HAMASCANS_Vol.1 Ch.4 - Title". The lookbehind stops "Schale"/"Chamber" matching.
-_CHAPTER_RE = re.compile(r"(?<![a-z])ch(?:apter)?\.?\s*(\d+(?:\.\d+)?)", re.IGNORECASE)
+# "HAMASCANS_Vol.1 Ch.4 - Title", "Official_Episode 7", "Ep.3". The lookbehind
+# stops "Schale"/"Chamber"/"Step 3" matching.
+_CHAPTER_RE = re.compile(r"(?<![a-z])(?:ch(?:apter)?|ep(?:isode)?)\.?\s*(\d+(?:\.\d+)?)", re.IGNORECASE)
+# Numbered sections that come AFTER the main run and restart at 1 (Weeb Central's
+# official webtoons: "Episode 1..31" then "Epilogue 1..22"). Only used when the
+# name has no chapter/episode number of its own ("Chapter 54: Epilogue 22" is 54).
+_AFTER_RE = re.compile(r"(?<![a-z])(?:epilogue|after\s*story|side\s*story|extra|special|bonus|omake)s?"
+                       r"\.?\s*(\d+(?:\.\d+)?)", re.IGNORECASE)
+
+
+def chapter_position(folder_name: str) -> "tuple[int, float] | None":
+    """(section, number): section 0 is the main run, 1 a numbered epilogue/
+    side-story run that follows it. None when the name carries no number."""
+    m = _CHAPTER_RE.search(folder_name)
+    if m:
+        return (0, float(m.group(1)))
+    m = _AFTER_RE.search(folder_name)
+    if m:
+        return (1, float(m.group(1)))
+    return None
 
 
 def chapter_number(folder_name: str) -> "float | None":
-    m = _CHAPTER_RE.search(folder_name)
-    return float(m.group(1)) if m else None
+    pos = chapter_position(folder_name)
+    return pos[1] if pos else None
 
 
 def reading_order_key(rel: Path):
@@ -365,10 +383,10 @@ def reading_order_key(rel: Path):
     Each element is (kind, chapter, natural) so ints never meet strings."""
     key = []
     for part in rel.parts[:-1]:
-        ch = chapter_number(part)
-        key.append((0, ch, natural_key(Path(part))) if ch is not None
-                   else (1, 0.0, natural_key(Path(part))))
-    key.append((1, 0.0, natural_key(Path(rel.parts[-1]))))
+        pos = chapter_position(part)
+        key.append((0, pos[0], pos[1], natural_key(Path(part))) if pos is not None
+                   else (1, 0, 0.0, natural_key(Path(part))))
+    key.append((1, 0, 0.0, natural_key(Path(rel.parts[-1]))))
     return key
 
 
@@ -391,13 +409,13 @@ def duplicate_chapter_folders(book_folder: Path) -> "set[str]":
     group (a chapter split into parts) are never treated as duplicates.
     Set KEEP_DUPLICATE_CHAPTERS = True (or pass --keep-duplicates) for the old
     behaviour of keeping every copy back to back."""
-    by_number: dict[float, list[Path]] = {}
+    by_number: dict[tuple[int, float], list[Path]] = {}
     group_count: dict[str, int] = {}
     for entry in book_folder.iterdir():
         if entry.is_dir() and not entry.name.startswith("."):
-            ch = chapter_number(entry.name)
-            if ch is not None:
-                by_number.setdefault(ch, []).append(entry)
+            pos = chapter_position(entry.name)
+            if pos is not None:
+                by_number.setdefault(pos, []).append(entry)
                 g = _scan_group(entry.name)
                 group_count[g] = group_count.get(g, 0) + 1
 
@@ -405,13 +423,14 @@ def duplicate_chapter_folders(book_folder: Path) -> "set[str]":
         return sum(1 for f in folder.rglob("*") if is_image(f))
 
     dropped: set[str] = set()
-    for ch, folders in sorted(by_number.items()):
+    for (section, ch), folders in sorted(by_number.items()):
+        what = "chapter" if section == 0 else "epilogue/extra"
         groups = sorted({_scan_group(f.name) for f in folders},
                         key=lambda g: natural_key(Path(g or "_")))
         if len(groups) < 2:
             continue
         if KEEP_DUPLICATE_CHAPTERS:
-            print(f"  NOTE: {book_folder.name}: chapter {ch:g} appears {len(folders)} times "
+            print(f"  NOTE: {book_folder.name}: {what} {ch:g} appears {len(folders)} times "
                   f"(all kept, back to back): " + " | ".join(sorted(f.name for f in folders)), flush=True)
             continue
 
@@ -424,7 +443,7 @@ def duplicate_chapter_folders(book_folder: Path) -> "set[str]":
         kept = sorted(f.name for f in folders if _scan_group(f.name) == keep_group)
         gone = sorted(f.name for f in folders if _scan_group(f.name) != keep_group)
         dropped.update(gone)
-        print(f"  Duplicate chapter {ch:g} in {book_folder.name}: kept {' | '.join(kept)}; "
+        print(f"  Duplicate {what} {ch:g} in {book_folder.name}: kept {' | '.join(kept)}; "
               f"left out {' | '.join(gone)}", flush=True)
     return dropped
 

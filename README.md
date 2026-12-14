@@ -78,8 +78,9 @@ instead and the PDFs still land next to the launchers.
 
 Images are read in natural sort order, so `9.jpg` comes before `10.jpg`, and
 `Ch 10` comes before `Ch 10.5`. A chapter folder whose name carries a chapter
-number (`Chapter 12`, `Ch.12.5`, `HAMASCANS_Vol.1 Ch.4 - Title`) sorts by that
-number, so a book whose chapters came from several scan groups reads in order
+number (`Chapter 12`, `Ch.12.5`, `HAMASCANS_Vol.1 Ch.4 - Title`, `Episode 7`) sorts
+by that number, numbered epilogues/side stories that restart at 1
+(`Epilogue 1`, `Side Story 2`) come after the main run, so a book whose chapters came from several scan groups reads in order
 rather than grouped by scanlator. The same chapter from two groups (common on
 MangaDex) goes in once: the group that supplied most of the book is kept, then
 the copy with more pages, and the run prints which folder was left out. Parts
