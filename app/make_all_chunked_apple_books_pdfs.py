@@ -39,6 +39,9 @@ Later bug fixes that DO change output, but only for the books they affect:
     Set GUTTER_CUTS = False for the old fixed cuts;
   * files that are not valid images (garbled downloads) are listed by chapter
     at the end of the run so you know what to re-download.
+  * re-running after the downloader fetches new chapters rebuilds only the
+    books whose folders changed since their PDF was written
+    (REBUILD_CHANGED_BOOKS); untouched books are still skipped;
   * the same chapter downloaded from two scan groups is included once, not
     twice: the group that supplied most of the book is kept (see
     duplicate_chapter_folders; KEEP_DUPLICATE_CHAPTERS for the old way).
@@ -97,6 +100,10 @@ OUTPUT_ROOT = Path(os.environ.get("MANGA_OUTPUT") or str(_OUTPUT_PARENT / "_Chun
 
 # Skip books whose output PDF already exists (resume / add-new without redoing).
 SKIP_EXISTING_OUTPUT = True
+# ...unless the book folder has changed since that PDF was written (new or
+# re-downloaded chapters): then the book is rebuilt and its PDF replaced. So
+# after a downloader update, a re-run rebuilds only the books that changed.
+REBUILD_CHANGED_BOOKS = True
 
 # The same chapter from two scan groups: keep one copy (False, default) or
 # keep every copy back to back (True). Also: --keep-duplicates, which sets the
@@ -850,6 +857,34 @@ def merge_chunks(qpdf_exe: str, chunk_files: list[Path], output_file: Path):
             pass
 
 
+def book_changed_since(book_folder: Path, output_file: Path) -> bool:
+    """True when anything in the book folder is newer than its PDF: a new
+    chapter folder (changes the book folder's time), or images added or
+    replaced inside a chapter (changes that chapter folder's time)."""
+    try:
+        built = output_file.stat().st_mtime
+    except OSError:
+        return True
+    newest = book_folder.stat().st_mtime
+    for entry in os.scandir(book_folder):
+        if entry.is_dir() and not entry.name.startswith("."):
+            newest = max(newest, entry.stat().st_mtime)
+    return newest > built + 1   # 1 s slack for filesystems with coarse times
+
+
+def needs_build(book_folder: Path, output_file: Path) -> bool:
+    if not output_file.exists() or not SKIP_EXISTING_OUTPUT:
+        return True
+    return REBUILD_CHANGED_BOOKS and book_changed_since(book_folder, output_file)
+
+
+def _temp_dir():
+    try:
+        return tempfile.TemporaryDirectory(ignore_cleanup_errors=True)   # Python 3.10+
+    except TypeError:
+        return tempfile.TemporaryDirectory()
+
+
 def process_book(source_name: str, book_folder: Path, output_file: Path, qpdf_exe: str):
     """Convert a single book folder into one Apple Books PDF (worker process)."""
     label = f"{source_name} / {book_folder.name}"
@@ -857,7 +892,7 @@ def process_book(source_name: str, book_folder: Path, output_file: Path, qpdf_ex
     stats = {"unreadable": [], "tiny_skipped": [], "rejoined": 0,
              "strip_pages": 0, "clean_cuts": 0, "hard_cuts": 0}
 
-    if output_file.exists() and SKIP_EXISTING_OUTPUT:
+    if not needs_build(book_folder, output_file):
         return ("skipped", label, 0, 0.0, stats)
 
     images = collect_images(book_folder, duplicate_chapter_folders(book_folder))
@@ -872,7 +907,10 @@ def process_book(source_name: str, book_folder: Path, output_file: Path, qpdf_ex
 
     try:
         print(f"  START  {label}  ({len(images)} images)", flush=True)
-        with tempfile.TemporaryDirectory() as temp:
+        # ignore_cleanup_errors: on Windows an antivirus or indexer can still
+        # hold a chunk file open when the temp folder is removed, which used to
+        # fail a book whose PDF had already been written (WinError 32).
+        with _temp_dir() as temp:
             chunk_dir = Path(temp) / "chunks"
             writer = ChunkedPDFWriter(chunk_dir)
 
@@ -1070,11 +1108,9 @@ def main():
         return
 
     # Pre-filter already-done books so we don't spawn a worker just to skip.
-    if SKIP_EXISTING_OUTPUT:
-        pending = [j for j in jobs if not j[2].exists()]
-        skipped_existing = len(jobs) - len(pending)
-    else:
-        pending, skipped_existing = jobs, 0
+    pending = [j for j in jobs if needs_build(j[1], j[2])]
+    skipped_existing = len(jobs) - len(pending)
+    updated = sum(1 for j in pending if j[2].exists())
 
     avail = available_ram_gb()
     workers = min(decide_workers(), max(1, len(pending)))
@@ -1083,15 +1119,17 @@ def main():
     print(f"Batch: {len(jobs)} book(s) across {len(source_folders)} source folder(s)")
     ram_kind = "total" if sys.platform == "darwin" else "free"
     ram_note = f"  (~{avail:.0f}GB RAM {ram_kind}, ~{RAM_PER_WORKER_GB:.1f}GB/worker budget)" if avail else ""
-    print(f"To convert: {len(pending)}   already done (skipped): {skipped_existing}")
+    print(f"To convert: {len(pending)} ({len(pending) - updated} new, {updated} changed since their PDF)"
+          f"   up to date (skipped): {skipped_existing}")
     print(f"Parallel workers: {workers}{ram_note}   (cores: {os.cpu_count()})")
     print(f"Output folder: {OUTPUT_ROOT}")
     for source_name, book_folder, output_file in pending:
-        print(f"  - {source_name} / {book_folder.name}  ->  {output_file.name}")
+        tag = "UPDATE" if output_file.exists() else "NEW   "
+        print(f"  - {tag} {source_name} / {book_folder.name}  ->  {output_file.name}")
     print("#" * 80, flush=True)
 
     if not pending:
-        print("Nothing to do. Clear the output folder for a full rebuild.")
+        print("Nothing to do: every PDF is up to date. Delete a PDF to force that book to be rebuilt.")
         return
 
     results = {"done": [], "skipped": [], "empty": [], "failed": []}

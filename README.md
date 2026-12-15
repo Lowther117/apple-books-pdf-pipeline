@@ -88,8 +88,23 @@ of one chapter from the same group are never treated as duplicates. To keep
 every copy back to back instead, run with `--keep-duplicates` or set
 `KEEP_DUPLICATE_CHAPTERS = True`.
 
-Already-converted books are skipped on a re-run, so adding a new book and running
-again only does the new work.
+Re-running only does new work. A book whose PDF already exists is skipped,
+unless its folder has changed since that PDF was written (new chapters, or
+chapters downloaded again): then it is rebuilt and the PDF replaced. So the
+routine is: let the downloader fetch new chapters, run the converter, and only
+the books that changed are redone. Delete a PDF to force that book to be
+rebuilt. Keep the PDFs' names as the converter writes them: a renamed PDF is
+not recognised and the book is converted again under its original name.
+
+To keep the downloads in another folder and write the PDFs somewhere else,
+set `MANGA_ROOT` (the folder holding the source folders) and `MANGA_OUTPUT`
+before starting the launcher, for example in a small `.command` file:
+
+```bash
+export MANGA_ROOT="$HOME/Downloads/Manga/mangas"
+export MANGA_OUTPUT="$HOME/Downloads/Books"
+exec /bin/bash "$HOME/GitHub/apple-books-pdf-pipeline/app/Convert to PDF.command"
+```
 
 ## Notes
 
